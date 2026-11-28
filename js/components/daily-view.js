@@ -511,11 +511,23 @@ var DailyView = (() => {
 
   // ── URL helpers ────────────────────────────────────────────────────────────
   function carplayUrl(mapUrl, destination) {
-    // Strip departure from Google Maps dir URL — leaves only destination segment
+    // CarPlay : le départ est TOUJOURS « ma position » (GPS). On jette le
+    // premier segment du mapUrl (le départ fixe) et on construit une URL
+    // dir/?api=1 SANS paramètre origin → Google Maps part de la position
+    // actuelle et garde les arrêts restants comme destinations, dans l'ordre.
+    // Piège : /maps/dir/A/B/C = départ FIXE A — la reconstruire telle quelle
+    // après avoir retiré A faisait partir le CarPlay du 2e arrêt (B).
     try {
-      const parts = mapUrl.split('/dir/')[1].split('/').filter(Boolean);
-      if (parts.length < 2) return 'https://www.google.com/maps/dir/' + encodeURIComponent(destination);
-      return 'https://www.google.com/maps/dir/' + parts.slice(1).join('/');
+      const parts = mapUrl.split('/dir/')[1].split('?')[0].split('/').filter(Boolean);
+      // les segments Google utilisent '+' comme espace : normaliser avant
+      // ré-encodage (sinon les '+' deviennent des plus littéraux dans la query)
+      const norm = (s) => encodeURIComponent(decodeURIComponent(s).replace(/\+/g, ' '));
+      const stops = parts.slice(1);
+      const last = norm(stops[stops.length - 1] || destination || '');
+      const waypoints = stops.slice(0, -1).map(norm).join('|');
+      let url = 'https://www.google.com/maps/dir/?api=1&destination=' + last;
+      if (waypoints) url += '&waypoints=' + waypoints;
+      return url;
     } catch(e) {
       return 'https://www.google.com/maps/search/' + encodeURIComponent(destination);
     }
